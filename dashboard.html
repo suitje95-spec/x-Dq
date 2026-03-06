@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Discord Bot Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0b0d12;
+    --surface:  #13161e;
+    --elevated: #1a1e2a;
+    --border:   rgba(88,101,242,.25);
+    --accent:   #5865F2;
+    --accent2:  #57F287;
+    --warn:     #FEE75C;
+    --danger:   #ED4245;
+    --text:     #e8eaf0;
+    --muted:    #7b7f96;
+    --radius:   12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ── Noise grain overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+    opacity: .4;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 240px;
+    min-width: 240px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    position: relative;
+  }
+
+  .sidebar-logo {
+    padding: 28px 24px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-logo h1 {
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: -.5px;
+    color: #fff;
+  }
+
+  .sidebar-logo .badge {
+    display: inline-block;
+    margin-top: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: .62rem;
+    background: var(--accent);
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    letter-spacing: .05em;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+    display: inline-block;
+    margin-right: 6px;
+    box-shadow: 0 0 8px var(--danger);
+    transition: background .4s, box-shadow .4s;
+  }
+  .status-dot.online { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+
+  .nav {
+    padding: 16px 12px;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .nav-label {
+    font-family: 'Space Mono', monospace;
+    font-size: .65rem;
+    color: var(--muted);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 12px 12px 6px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--muted);
+    user-select: none;
+  }
+  .nav-item:hover { background: var(--elevated); color: var(--text); }
+  .nav-item.active { background: rgba(88,101,242,.18); color: var(--accent); }
+  .nav-item svg { flex-shrink: 0; }
+
+  .sidebar-footer {
+    padding: 16px;
+    border-top: 1px solid var(--border);
+    font-family: 'Space Mono', monospace;
+    font-size: .7rem;
+    color: var(--muted);
+  }
+
+  /* ── Main ── */
+  .main {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11,13,18,.8);
+    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .topbar h2 { font-size: 1.2rem; font-weight: 800; letter-spacing: -.3px; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+
+  .refresh-btn {
+    font-family: 'Space Mono', monospace;
+    font-size: .72rem;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .15s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .refresh-btn:hover { color: var(--text); border-color: var(--accent); }
+
+  .content { padding: 32px; flex: 1; }
+
+  /* ── Panels ── */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── Cards ── */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s, transform .2s;
+  }
+  .card:hover { border-color: rgba(88,101,242,.5); transform: translateY(-2px); }
+
+  .card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(88,101,242,.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .card-label {
+    font-family: 'Space Mono', monospace;
+    font-size: .65rem;
+    color: var(--muted);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .card-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+    background: linear-gradient(135deg, #fff, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .card-value.green { background: linear-gradient(135deg, #fff, var(--accent2)); -webkit-background-clip: text; }
+  .card-value.warn  { background: linear-gradient(135deg, #fff, var(--warn));    -webkit-background-clip: text; }
+
+  /* ── Table ── */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .table-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .table-title {
+    font-size: .85rem;
+    font-weight: 800;
+    letter-spacing: -.2px;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    font-family: 'Space Mono', monospace;
+    font-size: .62rem;
+    letter-spacing: .1em;
+    color: var(--muted);
+    text-transform: uppercase;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--elevated);
+  }
+  td {
+    padding: 11px 20px;
+    font-size: .82rem;
+    border-bottom: 1px solid rgba(255,255,255,.04);
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--elevated); }
+
+  /* ── Log ── */
+  .log-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    height: 480px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .log-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: .72rem;
+    line-height: 1.7;
+  }
+
+  .log-entry {
+    display: flex;
+    gap: 10px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background .1s;
+    align-items: baseline;
+  }
+  .log-entry:hover { background: var(--elevated); }
+
+  .log-time { color: var(--muted); flex-shrink: 0; }
+
+  .log-type {
+    flex-shrink: 0;
+    font-size: .6rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .lt-message  { background: rgba(88,101,242,.2);  color: var(--accent); }
+  .lt-command  { background: rgba(87,242,135,.2);  color: var(--accent2); }
+  .lt-system   { background: rgba(254,231,92,.2);  color: var(--warn); }
+  .lt-web_send { background: rgba(237,66,69,.2);   color: var(--danger); }
+  .lt-web_clear{ background: rgba(237,66,69,.2);   color: var(--danger); }
+
+  .log-text { color: var(--text); word-break: break-all; }
+
+  /* ── Send form ── */
+  .send-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .send-box h3 {
+    font-size: .95rem;
+    font-weight: 800;
+    margin-bottom: 16px;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 2fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+
+  .form-label {
+    font-family: 'Space Mono', monospace;
+    font-size: .63rem;
+    color: var(--muted);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .form-select, .form-input {
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: .85rem;
+    padding: 10px 14px;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color .15s;
+    width: 100%;
+  }
+  .form-select:focus, .form-input:focus { border-color: var(--accent); }
+  .form-select option { background: var(--elevated); }
+
+  .btn {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: .85rem;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #4752c4; transform: translateY(-1px); }
+  .btn-danger  { background: var(--danger); color: #fff; }
+  .btn-danger:hover  { background: #c03537; transform: translateY(-1px); }
+  .btn-ghost   { background: var(--elevated); border: 1px solid var(--border); color: var(--muted); }
+  .btn-ghost:hover { color: var(--text); }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    padding: 14px 20px;
+    border-radius: 10px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--text);
+    z-index: 1000;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all .3s cubic-bezier(.34,1.56,.64,1);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success::before { content: '✓'; color: var(--accent2); font-weight: 800; }
+  .toast.error::before   { content: '✕'; color: var(--danger);  font-weight: 800; }
+
+  /* ── Commands list ── */
+  .cmd-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+
+  .cmd-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    transition: border-color .2s;
+  }
+  .cmd-card:hover { border-color: rgba(88,101,242,.5); }
+
+  .cmd-name {
+    font-family: 'Space Mono', monospace;
+    font-size: .82rem;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .cmd-desc { font-size: .8rem; color: var(--muted); line-height: 1.5; }
+  .cmd-perm {
+    margin-top: 8px;
+    font-size: .65rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--warn);
+    background: rgba(254,231,92,.08);
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+  /* ── Animations ── */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .panel.active > * { animation: fadeIn .35s ease both; }
+  .panel.active > *:nth-child(2) { animation-delay: .05s; }
+  .panel.active > *:nth-child(3) { animation-delay: .10s; }
+  .panel.active > *:nth-child(4) { animation-delay: .15s; }
+
+  /* ── Clear form ── */
+  .clear-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h1>⚡ BotPanel</h1>
+    <span class="badge">DASHBOARD</span>
+  </div>
+  <nav class="nav">
+    <div class="nav-label">Navigation</div>
+    <div class="nav-item active" data-panel="dashboard" onclick="switchPanel(this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Vue d'ensemble
+    </div>
+    <div class="nav-item" data-panel="send" onclick="switchPanel(this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      Envoyer un message
+    </div>
+    <div class="nav-item" data-panel="moderation" onclick="switchPanel(this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      Modération
+    </div>
+    <div class="nav-item" data-panel="logs" onclick="switchPanel(this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Logs en direct
+    </div>
+    <div class="nav-item" data-panel="commands" onclick="switchPanel(this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      Commandes
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusLabel">Hors ligne</span>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="topbar">
+    <h2 id="panelTitle">Vue d'ensemble</h2>
+    <div class="topbar-right">
+      <span id="botUsername" style="font-family:'Space Mono',monospace;font-size:.72rem;color:var(--muted)">—</span>
+      <button class="refresh-btn" onclick="fetchAll()">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Rafraîchir
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- DASHBOARD PANEL -->
+    <div class="panel active" id="panel-dashboard">
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-label">Latence</div>
+          <div class="card-value green" id="statLatency">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Serveurs</div>
+          <div class="card-value" id="statGuilds">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Utilisateurs</div>
+          <div class="card-value warn" id="statUsers">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Statut</div>
+          <div class="card-value green" id="statStatus">—</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-head">
+          <span class="table-title">Serveurs connectés</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Serveur</th>
+              <th>Membres</th>
+              <th>Salons texte</th>
+            </tr>
+          </thead>
+          <tbody id="guildTable">
+            <tr><td colspan="3" style="color:var(--muted);text-align:center">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SEND PANEL -->
+    <div class="panel" id="panel-send">
+      <div class="send-box">
+        <h3>📨 Envoyer un message</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Salon</label>
+            <select class="form-select" id="sendChannel"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Message</label>
+            <input class="form-input" id="sendMsg" type="text" placeholder="Votre message…">
+          </div>
+          <button class="btn btn-primary" onclick="sendMessage()">Envoyer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODERATION PANEL -->
+    <div class="panel" id="panel-moderation">
+      <div class="send-box">
+        <h3>🧹 Supprimer des messages</h3>
+        <div class="clear-row">
+          <div class="form-group">
+            <label class="form-label">Salon</label>
+            <select class="form-select" id="clearChannel"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nombre de messages</label>
+            <input class="form-input" id="clearAmount" type="number" value="5" min="1" max="100">
+          </div>
+          <button class="btn btn-danger" onclick="clearMessages()">Supprimer</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-head"><span class="table-title">Commandes de modération disponibles</span></div>
+        <table>
+          <thead><tr><th>Commande</th><th>Utilisation</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td style="color:var(--accent);font-family:'Space Mono',monospace">!kick</td><td>!kick @user raison</td><td style="color:var(--warn)">Kick Members</td></tr>
+            <tr><td style="color:var(--accent);font-family:'Space Mono',monospace">!ban</td><td>!ban @user raison</td><td style="color:var(--warn)">Ban Members</td></tr>
+            <tr><td style="color:var(--accent);font-family:'Space Mono',monospace">!clear</td><td>!clear [nombre]</td><td style="color:var(--warn)">Manage Messages</td></tr>
+            <tr><td style="color:var(--accent);font-family:'Space Mono',monospace">!say</td><td>!say message</td><td style="color:var(--warn)">Manage Messages</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- LOGS PANEL -->
+    <div class="panel" id="panel-logs">
+      <div class="log-wrap">
+        <div class="table-head" style="justify-content:space-between">
+          <span class="table-title">📡 Logs en direct</span>
+          <button class="btn btn-ghost" style="font-size:.72rem;padding:6px 12px" onclick="clearLocalLogs()">Vider</button>
+        </div>
+        <div class="log-body" id="logBody">
+          <span style="color:var(--muted)">En attente de données…</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMMANDS PANEL -->
+    <div class="panel" id="panel-commands">
+      <div class="cmd-grid">
+        <div class="cmd-card">
+          <div class="cmd-name">!ping</div>
+          <div class="cmd-desc">Répond avec la latence actuelle du bot.</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!say &lt;message&gt;</div>
+          <div class="cmd-desc">Fait répéter un message au bot et supprime la commande originale.</div>
+          <div class="cmd-perm">Manage Messages</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!clear [n]</div>
+          <div class="cmd-desc">Supprime les n derniers messages (défaut : 5, max : 100).</div>
+          <div class="cmd-perm">Manage Messages</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!kick @user [raison]</div>
+          <div class="cmd-desc">Expulse un membre du serveur.</div>
+          <div class="cmd-perm">Kick Members</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!ban @user [raison]</div>
+          <div class="cmd-desc">Bannit un membre du serveur.</div>
+          <div class="cmd-perm">Ban Members</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!info</div>
+          <div class="cmd-desc">Affiche un embed avec les informations du serveur.</div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-name">!embed &lt;titre&gt; &lt;desc&gt;</div>
+          <div class="cmd-desc">Envoie un message embed stylisé dans le salon actuel.</div>
+          <div class="cmd-perm">Manage Messages</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</main>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+const API = "/api";
+let allChannels = [];
+
+// ── Navigation ────────────────────────────
+const panelTitles = {
+  dashboard:  "Vue d'ensemble",
+  send:       "Envoyer un message",
+  moderation: "Modération",
+  logs:       "Logs en direct",
+  commands:   "Commandes",
+};
+
+function switchPanel(el) {
+  document.querySelectorAll(".nav-item").forEach(i => i.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  el.classList.add("active");
+  const name = el.dataset.panel;
+  document.getElementById("panel-" + name).classList.add("active");
+  document.getElementById("panelTitle").textContent = panelTitles[name];
+  if (name === "logs") fetchLogs();
+}
+
+// ── Fetch helpers ─────────────────────────
+async function get(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function post(path, body) {
+  const r = await fetch(API + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+// ── Status ───────────────────────────────
+async function fetchStatus() {
+  try {
+    const s = await get("/status");
+    const dot   = document.getElementById("statusDot");
+    const label = document.getElementById("statusLabel");
+    if (s.online) {
+      dot.classList.add("online");
+      label.textContent = "En ligne";
+      document.getElementById("botUsername").textContent = s.username;
+      document.getElementById("statLatency").textContent = s.latency + " ms";
+      document.getElementById("statGuilds").textContent  = s.guilds;
+      document.getElementById("statUsers").textContent   = s.users;
+      document.getElementById("statStatus").textContent  = "En ligne";
+    } else {
+      dot.classList.remove("online");
+      label.textContent = "Hors ligne";
+    }
+  } catch (_) {}
+}
+
+// ── Guilds ───────────────────────────────
+async function fetchGuilds() {
+  try {
+    const guilds = await get("/guilds");
+    allChannels = [];
+    guilds.forEach(g => g.channels.forEach(c => allChannels.push({ ...c, guild: g.name })));
+
+    // table
+    const tbody = document.getElementById("guildTable");
+    tbody.innerHTML = guilds.length === 0
+      ? '<tr><td colspan="3" style="color:var(--muted);text-align:center">Aucun serveur</td></tr>'
+      : guilds.map(g => `
+          <tr>
+            <td><strong>${g.name}</strong></td>
+            <td>${g.members}</td>
+            <td>${g.channels.length}</td>
+          </tr>`).join("");
+
+    // selects
+    const opts = allChannels.map(c =>
+      `<option value="${c.id}">[${c.guild}] #${c.name}</option>`).join("");
+    document.getElementById("sendChannel").innerHTML  = opts;
+    document.getElementById("clearChannel").innerHTML = opts;
+  } catch (_) {}
+}
+
+// ── Logs ─────────────────────────────────
+async function fetchLogs() {
+  try {
+    const data = await get("/logs");
+    const body = document.getElementById("logBody");
+    if (!data.length) { body.innerHTML = '<span style="color:var(--muted)">Aucun log</span>'; return; }
+    body.innerHTML = data.map(l => {
+      const t  = l.timestamp ? l.timestamp.slice(11, 19) : "--:--:--";
+      const type = l.type || "message";
+      let text = "";
+      if (type === "message") text = `<strong>${l.author}</strong> dans #${l.channel} (${l.guild}): ${esc(l.content)}`;
+      else if (type === "command") text = `<strong>${l.author}</strong> → !${l.cmd}${l.content ? " " + esc(l.content) : ""}`;
+      else if (type === "system") text = l.content;
+      else if (type === "web_send") text = `Web → #${l.channel}: ${esc(l.content)}`;
+      else if (type === "web_clear") text = `Web clear → #${l.channel} (${l.count} supprimés)`;
+      else text = JSON.stringify(l);
+      return `<div class="log-entry">
+        <span class="log-time">${t}</span>
+        <span class="log-type lt-${type}">${type}</span>
+        <span class="log-text">${text}</span>
+      </div>`;
+    }).join("");
+  } catch (_) {}
+}
+
+function clearLocalLogs() {
+  document.getElementById("logBody").innerHTML =
+    '<span style="color:var(--muted)">Logs vidés localement.</span>';
+}
+
+function esc(s = "") {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ── Actions ──────────────────────────────
+async function sendMessage() {
+  const channel_id = document.getElementById("sendChannel").value;
+  const message    = document.getElementById("sendMsg").value.trim();
+  if (!message) { toast("Écrivez un message !", "error"); return; }
+  try {
+    const r = await post("/send", { channel_id, message });
+    if (r.ok) { toast("Message envoyé ✓", "success"); document.getElementById("sendMsg").value = ""; }
+    else toast(r.error || "Erreur", "error");
+  } catch { toast("Serveur inaccessible", "error"); }
+}
+
+async function clearMessages() {
+  const channel_id = document.getElementById("clearChannel").value;
+  const amount     = parseInt(document.getElementById("clearAmount").value) || 5;
+  try {
+    const r = await post("/clear", { channel_id, amount });
+    if (r.ok) toast(`${r.deleted} messages supprimés ✓`, "success");
+    else toast(r.error || "Erreur", "error");
+  } catch { toast("Serveur inaccessible", "error"); }
+}
+
+// ── Toast ────────────────────────────────
+let toastTimer;
+function toast(msg, type = "success") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className   = "toast " + type + " show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
+}
+
+// ── Init & auto-refresh ──────────────────
+async function fetchAll() {
+  await fetchStatus();
+  await fetchGuilds();
+}
+
+fetchAll();
+setInterval(fetchAll, 15000);
+setInterval(() => {
+  if (document.getElementById("panel-logs").classList.contains("active")) fetchLogs();
+}, 5000);
+
+// Enter key on message input
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("sendMsg")?.addEventListener("keydown", e => {
+    if (e.key === "Enter") sendMessage();
+  });
+});
+</script>
+</body>
+</html>
